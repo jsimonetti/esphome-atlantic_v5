@@ -101,7 +101,7 @@ constexpr bool is_temperature(uint16_t id) {
   return id >= ENT_SETPOINT_MIN && id <= ENT_EVAPORATOR_3_TEMPERATURE_MAX;
 }
 
-// The init-cadence entities (CONTEXT.md): the ones whose only source is the
+// The init-cadence entities (GLOSSARY.md): the ones whose only source is the
 // HMI's initialisation burst, stated once and never repeated. Seven identity
 // strings plus the two setpoint bounds. Listed in enum order, which is the
 // order they are republished in after a restart (ADR 0003).
@@ -246,7 +246,7 @@ static_assert(detail::subset(ASSUMED, ASSUMED_COUNT, MAPPED, MAPPED_COUNT),
               "every header::ASSUMED key must also be in header::MAPPED");
 }  // namespace header
 
-// Where a header key sits in the message catalogue (CONTEXT.md).
+// Where a header key sits in the message catalogue (GLOSSARY.md).
 enum class HeaderClass : uint8_t {
   MAPPED,    // known meaning, derives entities
   UNMAPPED,  // known, expected traffic with no established meaning
@@ -259,7 +259,7 @@ HeaderClass classify_header(uint64_t key);
 
 // True for a header key in header::UNMAPPED: known, expected traffic with no
 // established meaning. A frame whose key is in neither table is an *unknown*
-// frame, the only kind that warrants operator attention (CONTEXT.md).
+// frame, the only kind that warrants operator attention (GLOSSARY.md).
 bool is_unmapped_header(uint64_t key);
 
 }  // namespace atlantic_v5

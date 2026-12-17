@@ -10,7 +10,7 @@
 
 namespace atlantic_v5 {
 
-// The init-cadence values (CONTEXT.md) as last observed, plus the codec that
+// The init-cadence values (GLOSSARY.md) as last observed, plus the codec that
 // turns them into the payload a RetentionBlock carries across a software
 // restart (ADR 0003).
 //

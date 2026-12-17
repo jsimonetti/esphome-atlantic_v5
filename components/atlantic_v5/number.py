@@ -8,7 +8,7 @@ from . import CONF_ATLANTIC_V5_ID, AtlanticV5Component, atlantic_v5_ns
 DEPENDENCIES = ["atlantic_v5"]
 CODEOWNERS = ["@jsimonetti"]
 
-# User-supplied parameter (CONTEXT.md): control() only feeds the hub's own V40
+# User-supplied parameter (GLOSSARY.md): control() only feeds the hub's own V40
 # calculation, never the relay, so it is valid in both modes.
 AtlanticV5Number = atlantic_v5_ns.class_("AtlanticV5Number", number.Number, cg.Component)
 

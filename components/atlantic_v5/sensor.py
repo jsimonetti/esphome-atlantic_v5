@@ -166,7 +166,7 @@ async def to_code(config):
         sens = await sensor.new_sensor(config[key])
         # Fully-qualified with a leading `::`: this component's L1/L2 core
         # lives in a plain, global `atlantic_v5` namespace, distinct from
-        # this file's own `esphome::atlantic_v5` - see CONTEXT.md / ADR 0001's
+        # this file's own `esphome::atlantic_v5` - see GLOSSARY.md / ADR 0001's
         # neighbourhood. ESPHome's generated main.cpp does `using namespace
         # esphome;` at global scope, so an unqualified `atlantic_v5::` here
         # would be ambiguous between the two.

@@ -11,7 +11,7 @@ expects to be wired to, see ["Boards"](#boards) for the wiring.
 
 Full protocol knowledge lives in [`docs/protocol.md`](docs/protocol.md) (the
 authoritative wire-format spec) and the domain vocabulary in
-[`CONTEXT.md`](CONTEXT.md). This README is the user-facing companion: install,
+[`GLOSSARY.md`](GLOSSARY.md). This README is the user-facing companion: install,
 wire it up, know its limits.
 
 ## Prior art and credits

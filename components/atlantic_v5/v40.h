@@ -1,5 +1,5 @@
 // L1 core. Host-compilable: no esp-idf, no ESPHome, no Arduino, no exceptions, no heap.
-// V40 and hot water available (CONTEXT.md; README "V40 and hot water available").
+// V40 and hot water available (GLOSSARY.md; README "V40 and hot water available").
 // The tank is treated as uniformly at the measured temperature. Unknown inputs
 // are NaN and give NaN.
 #pragma once

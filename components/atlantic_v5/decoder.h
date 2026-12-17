@@ -71,7 +71,7 @@ class Decoder {
 
   struct Stats {
     uint32_t unknown_headers = 0;
-    // Known, expected traffic with no established meaning (CONTEXT.md). Rises
+    // Known, expected traffic with no established meaning (GLOSSARY.md). Rises
     // forever on healthy hardware, so it is deliberately never published as an
     // entity - it exists to keep unknown_headers meaningful.
     uint32_t unmapped_frames = 0;

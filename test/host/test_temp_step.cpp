@@ -1,4 +1,4 @@
-// Core test: the temperature publish step (CONTEXT.md) and the catalogue's
+// Core test: the temperature publish step (GLOSSARY.md) and the catalogue's
 // is_temperature(). Expected values are worked by hand, not recomputed.
 #include <cstring>
 #include <string>

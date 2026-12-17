@@ -1,5 +1,5 @@
 // L1 core. Host-compilable: no esp-idf, no ESPHome. The temperature publish
-// step (CONTEXT.md): temperatures reach entities in fixed 0.1 C steps.
+// step (GLOSSARY.md): temperatures reach entities in fixed 0.1 C steps.
 #pragma once
 
 #include <cmath>

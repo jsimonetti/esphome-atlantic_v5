@@ -1,5 +1,5 @@
 // L3 ESPHome glue. The cold_water_temperature number: a User-supplied parameter
-// (CONTEXT.md) that feeds the hub's V40 calculation only. Its own class per ADR 0001.
+// (GLOSSARY.md) that feeds the hub's V40 calculation only. Its own class per ADR 0001.
 #pragma once
 
 // Must precede the USE_NUMBER check: nothing upstream has pulled defines.h in

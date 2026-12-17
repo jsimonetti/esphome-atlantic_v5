@@ -277,7 +277,7 @@ int main() {
     CHECK(!atlantic_v5::is_unmapped_header(0));
   }
   {
-    // --- classify_header: the three-way split of CONTEXT.md's vocabulary. ---
+    // --- classify_header: the three-way split of GLOSSARY.md's vocabulary. ---
     for (size_t i = 0; i < atlantic_v5::header::MAPPED_COUNT; i++)
       CHECK(atlantic_v5::classify_header(atlantic_v5::header::MAPPED[i]) == atlantic_v5::HeaderClass::MAPPED);
     for (size_t i = 0; i < atlantic_v5::header::UNMAPPED_COUNT; i++)
