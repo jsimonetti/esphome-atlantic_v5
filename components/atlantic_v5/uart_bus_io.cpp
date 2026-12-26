@@ -6,9 +6,18 @@
 #include <esp_rom_sys.h>
 #include <esp_timer.h>
 #include <soc/gpio_sig_map.h>
+#if __has_include(<hal/uart_periph.h>)
+#include <hal/uart_periph.h>  // ESP-IDF 6+
+#else
 #include <soc/uart_periph.h>
+#endif
 
 namespace atlantic_v5 {
+
+// Indices into uart_periph_signal[].pins. ESP-IDF 6 renamed the SOC_UART_*_PIN_IDX
+// macros to SOC_UART_PERIPH_SIGNAL_*; the values are the same on both.
+static constexpr int UART_SIGNAL_TX = 0;
+static constexpr int UART_SIGNAL_RX = 1;
 
 void UartBusIo::install() {
   uart_config_t cfg{};
@@ -30,8 +39,8 @@ void UartBusIo::install() {
   }
 
   if (this->cfg_.one_wire_mirror) {
-    this->tx_sig_ = uart_periph_signal[this->cfg_.port].pins[SOC_UART_TX_PIN_IDX].signal;
-    this->rx_sig_ = uart_periph_signal[this->cfg_.port].pins[SOC_UART_RX_PIN_IDX].signal;
+    this->tx_sig_ = uart_periph_signal[this->cfg_.port].pins[UART_SIGNAL_TX].signal;
+    this->rx_sig_ = uart_periph_signal[this->cfg_.port].pins[UART_SIGNAL_RX].signal;
   }
 
   this->set_line_mode(LineMode::RX);  // park at setup time too, before any traffic
