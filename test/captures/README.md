@@ -37,8 +37,9 @@ a licence to freeze a golden: the rule above stands, and what qualifies a
 capture is the human review, recorded in the ticket that harvested it.
 
 `real_single_bus_idle_polling.csv` is 6.84 s of an Explorer V5 standing idle:
-ten HMI polling rounds, 502 frames, zero CRC errors, 25 distinct headers (13
-mapped, 12 unmapped, none unknown). It exercises the `temp`, `minmax`, `cycle`
+ten HMI polling rounds, 502 frames, zero CRC errors, 25 distinct headers (14
+mapped, 11 unmapped, none unknown; `0x016421B601` is mapped as `fan_speed` and
+reads `0000` throughout). It exercises the `temp`, `minmax`, `cycle`
 and `bool` codecs on real bytes. A sample of each was decoded by hand from
 [`docs/protocol.md`](../../docs/protocol.md) and compared to the replay output
 before the golden was frozen (the frame-by-frame working is in ticket 02), and
@@ -108,6 +109,17 @@ and the capture records bytes *received*, MAIN's answers are all present in the
 file even though the HMI never saw them — replaying it replays both sides
 verbatim and does not reproduce the blackout, which is what `test_link_blackout`
 covers.
+
+`real_single_bus_aeromax6_restart.csv`, `real_single_bus_aeromax6_compressor_start.csv`
+and `real_single_bus_aeromax6_stop.csv` come from a contributor's own Thermor
+Aeromax 6 (R290) rather than this project's Explorer V5: three windows of one run,
+trimmed from a ~36 min listener session at 38400 8N1. They are the only captures
+with a non-zero `0x016421B601` (`fan_speed`, assumed). The first shows the fan
+stopping and restarting 35 s later, the second the compressor starting 309 s after
+the fan, the third the compressor stopping 11 s before the fan. They also carry the
+absent-sensor form of the evaporator 2 and 3 frames: `8000` in `0x0164FEB006`, and
+flag `02` with +125.00 / -40.00 °C in `0x0164FEC603` and `0x0164FEC903`. Zero CRC
+errors, no init burst. No golden is frozen from them.
 
 ## Recording your own capture
 
