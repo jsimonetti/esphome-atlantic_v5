@@ -108,7 +108,7 @@ def build_dual_bus_capture() -> list[Row]:
         bytes.fromhex("0164FEBA03"), bytes([0x00]) + temp(4000) + temp(5000),
     )))
 
-    # input_i2 / input_i1 / heating_active bools (the rewrite target).
+    # input_i2 / input_i1 / heating_active bools (a rewrite target).
     rows.append(Row(1_100_000, "hmi", payload_less_frame(bytes.fromhex("0164FF1403"))))
     rows.append(Row(1_103_000, "main", payload_frame(
         bytes.fromhex("0164FF1403"), bytes([0x00, 0x01, 0x01]),

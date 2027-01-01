@@ -1,7 +1,6 @@
 // L3 ESPHome glue. The control_mode select (docs/protocol.md "Control surface"):
-// the only entity
-// whose action writes into shared runtime state (RelayPolicy), so it earns
-// its own dedicated class (ADR 0001), unlike the read-only sensor/
+// a Controllable entity (GLOSSARY.md) whose action writes into RelayPolicy, so it
+// earns its own dedicated class (ADR 0001), unlike the read-only sensor/
 // binary_sensor/text_sensor platforms.
 #pragma once
 

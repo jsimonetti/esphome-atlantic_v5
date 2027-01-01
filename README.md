@@ -405,7 +405,7 @@ Set it at or above the setpoint on your panel, up to the maximum of 59 °C. A ch
 
 - **Untested on hardware.** The rewrite is covered by the host tests only. How a real HMI reacts to it has not been observed.
 - **Heating may still start if the panel setpoint is above the Forced temperature.** The HMI then still sees water colder than its target. Keep the Forced temperature at or above the panel setpoint. With a setpoint above 59 °C that is not possible, so lower the setpoint or expect that heating may start.
-- **Anti-legionella behaviour while forcing is unverified.** The Forced temperature is below the target of such a run (62 °C on this project's appliance, up to 70 °C reported), so the forced value alone should not make a run look complete. Whether the HMI starts or completes a run normally in this mode is unknown. Do not rely on it.
+- **Anti-legionella behaviour while forcing is unverified.** The Forced temperature is below the target of such a run (62 °C on this project's appliance, up to 70 °C reported), so the Forced temperature alone should not make a run look complete. Whether the HMI starts or completes a run normally in this mode is unknown. Do not rely on it.
 - A run that is already in progress may not stop when you select this mode.
 
 **Limitations, read before relying on this:**
@@ -740,15 +740,17 @@ answer is hard. If you have hardware and can help close one, please do:
 
 ## Hardware-only acceptance
 
-Everything else in this component is verified against recorded bus captures
-and the host test suite. These genuinely cannot be proven without a live bus,
-and remain open until someone runs them:
+The decode, framing and relay core is verified against recorded bus captures
+and the host test suite. The ESPHome glue around it (entities, setup, restoring
+retained values) has no host tests; for that, CI only checks that it compiles.
+These cannot be proven without hardware, and remain open until someone runs them:
 
 - **The revision-1.0 board, at all.** Every hardware session so far has used a
   revision-2.0 board. Its revision-1.0 counterpart differs in exactly the area
   nothing else here can check — how the transmit path reaches the wire — so
   neither its wiring section nor Case B has been confirmed against a board.
 - **The `force_temperature` control mode.** With the tank cold enough to start heating, select it: the HMI should show the Forced temperature, `water_temperature` the real one, and no run should start. Back in `passthrough`, heating should start.
+- **Restoring the Forced temperature after a software restart.** Set the number to something other than 55 °C and restart without cutting the power: the number should show the same value again, and the HMI should receive it once `force_temperature` is selected.
 
 ## Building and testing
 

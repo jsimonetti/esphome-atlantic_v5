@@ -213,6 +213,8 @@ void AtlanticV5Component::loop_mitm() {
   this->update_diagnostics(now_us32);
 }
 
+::atlantic_v5::ControlMode AtlanticV5Component::control_mode() const { return this->policy_.control_mode(); }
+
 void AtlanticV5Component::set_control_mode(::atlantic_v5::ControlMode mode) { this->policy_.set_control_mode(mode); }
 
 float AtlanticV5Component::forced_temperature() const { return this->policy_.forced_temperature() / 100.0f; }

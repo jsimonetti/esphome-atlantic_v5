@@ -4,6 +4,16 @@
 
 namespace atlantic_v5 {
 
+namespace {
+
+// Declared *and* present: the rewrites read the payload, and a frame closed
+// early by the silence backstop can claim bytes it never carried.
+bool is_intact(const Frame &f, uint8_t payload_len) {
+  return f.payload_len() == payload_len && f.buffered_payload_len() >= payload_len && f.crc_valid();
+}
+
+}  // namespace
+
 void RelayPolicy::set_forced_temperature(int16_t centi_c) {
   if (centi_c < FORCED_TEMPERATURE_MIN)
     centi_c = FORCED_TEMPERATURE_MIN;
@@ -26,10 +36,7 @@ bool RelayPolicy::apply(Frame &f) const {
 bool RelayPolicy::apply_temperatures(Frame &f) const {
   if (control_mode() != ControlMode::FORCE_TEMPERATURE)
     return false;
-  // Declared *and* present, as for the input-status frame below.
-  if (f.payload_len() != TEMPERATURES_PAYLOAD_LEN || f.buffered_payload_len() < TEMPERATURES_PAYLOAD_LEN)
-    return false;
-  if (!f.crc_valid())
+  if (!is_intact(f, TEMPERATURES_PAYLOAD_LEN))
     return false;
 
   // The HMI is never told the water is colder than it is (ADR 0004). Signed: the
@@ -48,11 +55,7 @@ bool RelayPolicy::apply_temperatures(Frame &f) const {
 }
 
 bool RelayPolicy::apply_input_status(Frame &f) const {
-  // Declared *and* present: payload()[2] is read below, and a frame closed
-  // early by the silence backstop can claim bytes it never carried.
-  if (f.payload_len() != INPUT_STATUS_PAYLOAD_LEN || f.buffered_payload_len() < INPUT_STATUS_PAYLOAD_LEN)
-    return false;
-  if (!f.crc_valid())
+  if (!is_intact(f, INPUT_STATUS_PAYLOAD_LEN))
     return false;
 
   uint8_t i2, i1;

@@ -40,8 +40,8 @@ enum class Mode : uint8_t { LISTENER, MITM };
 
 // Which ESPHome platform an entities_[] slot holds. Only
 // read-only entities register through this generic path (ADR 0001); the
-// control_mode select is controllable and gets its own dedicated class
-// (atlantic_v5_select.h).
+// select, number and switch entities get their own dedicated classes
+// (atlantic_v5_select.h, atlantic_v5_number.h, atlantic_v5_switch.h).
 enum class EntityKind : uint8_t { SENSOR, BINARY_SENSOR, TEXT_SENSOR };
 
 class AtlanticV5Component : public Component {
@@ -82,6 +82,7 @@ class AtlanticV5Component : public Component {
   // The control_mode select's write path: writes into policy_,
   // which only Relay (mitm-only) ever reads, so it has no effect in listener
   // mode - unreachable anyway, since select.py rejects control_mode there.
+  ::atlantic_v5::ControlMode control_mode() const;
   void set_control_mode(::atlantic_v5::ControlMode mode);
 
   // The forced_temperature number's write path, also into policy_, which holds the
