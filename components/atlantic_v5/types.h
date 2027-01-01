@@ -12,13 +12,17 @@ static constexpr size_t HEADER_LEN = 5;
 static constexpr size_t MAX_PAYLOAD = MAX_FRAME - HEADER_LEN - 3;
 static constexpr uint32_t BAUD = 38400;
 
-// Payload length of the only rewritable frame (docs/protocol.md, control surface).
+// Largest payload the relay snapshots before a rewrite: the 12-byte temperatures
+// payload, the longer of the two rewritable frames (docs/protocol.md, control surface).
 // Lives here rather than on RelayPolicy because FrameEvent carries a copy of that
 // payload and must not depend on the policy layer.
-static constexpr size_t REWRITE_PAYLOAD_LEN = 3;
-
-// Largest payload the relay snapshots before a rewrite: the 12-byte temperatures payload.
 static constexpr size_t OBSERVED_PAYLOAD_MAX = 12;
+
+// Forced temperature limits and default, in the wire unit (0.01 degC). The maximum
+// stays below the anti-legionella target (ADR 0004).
+static constexpr int16_t FORCED_TEMPERATURE_MIN = 4000;
+static constexpr int16_t FORCED_TEMPERATURE_MAX = 5900;
+static constexpr int16_t FORCED_TEMPERATURE_DEFAULT = 5500;
 
 // Which party a byte stream or Frame came from. BUS is only meaningful for a
 // single-wire listener capture, where direction isn't separable at the wire.
@@ -52,6 +56,7 @@ enum class ControlMode : uint8_t {
   EAGER = 2,
   OFF = 3,
   BOOST = 4,
+  FORCE_TEMPERATURE = 5,
 };
 
 }  // namespace atlantic_v5

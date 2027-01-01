@@ -1,0 +1,11 @@
+# The HMI is never told the water is colder than it is
+
+In the `force_temperature` control mode the relay rewrites the water temperature in the temperatures frame on its way to the HMI, so that the HMI sees a tank that is warm enough and has no reason to start normal heating. The value it sends is always `max(real, forced)`. When the real temperature is equal to or above the Forced temperature, the frame is forwarded byte-identical.
+
+**The `max()` is a safety rule, not a convenience.** An HMI that is told the water is colder than it is could keep heating a tank that is already hot, and whether MAIN has its own protection against that is unconfirmed. With the rule in place, the worst this mode should cause is a tank that gets too cold, which the user can see because `water_temperature` keeps showing the real value ([ADR 0002](0002-input-entities-report-observed-input.md)). Any future change that can report a temperature below the real one has to answer this paragraph first.
+
+**The Forced temperature is capped at 59 °C, and the relay enforces the cap.** The cap keeps the forced value below the anti-legionella target, which is 62 °C on this project's appliance and reported to be up to 70 °C on others, so that the forced value alone cannot make such a run look complete. The limit lives in `RelayPolicy` rather than only in a Home Assistant entity, so that no other write path can exceed it. This is not a guarantee that anti-legionella runs happen or complete while the mode is active: how the HMI behaves during a run while it sees a constant temperature is unverified, and the mode as a whole is untested on hardware.
+
+Two alternatives were rejected. A free override, where the user sets any temperature and the HMI receives it as is, can report a temperature below the real one. A fixed 65 °C "force off" is above the 62 °C anti-legionella target, so it could make a run look complete while the tank is cold, and it leaves the user no way to match the value to the panel setpoint.
+
+One consequence is accepted: the comparison is signed and has no lower bound, so an implausibly low reading is also replaced by the Forced temperature. If MAIN signals a sensor fault that way, which is not known, the HMI will not see it in this field while the mode is active.

@@ -84,7 +84,7 @@ rewrite without a second UART sitting in the middle.
 
 The direct HMI–MAIN wire is cut; HMI connects to one transceiver, MAIN to the
 other, and the component relays every frame between them on a dedicated,
-pinned FreeRTOS task, with an optional rewrite of one known frame (see
+pinned FreeRTOS task, with an optional rewrite of one of two known frames (see
 "Control (MITM only)").
 
 ```yaml
@@ -364,12 +364,15 @@ select:
       name: Operation mode
 ```
 
-The only frame this component is willing to alter in flight is the
+This component is willing to alter two frames in flight, and the selected
+`control_mode` decides which of them, if any. The first is the
 input-status frame (header `0164FF1403`), which reports the state of the
 unit's two external inputs (I2, I1) — typically wired to photovoltaic /
 smart-grid surplus contacts — plus a read-only heating-active status byte
-that is always copied through untouched. `control_mode` picks what the HMI is
-told those two inputs are doing:
+that is always copied through untouched. The second is the temperatures frame
+(header `0164FEB006`), of which only the water temperature can change, and only
+in `force_temperature`. The first five options pick what the HMI is told the two
+inputs are doing:
 
 | Option | I2 | I1 | Effect |
 |---|---|---|---|
@@ -378,13 +381,27 @@ told those two inputs are doing:
 | `eager` | 0 | 1 | heat now if possible (PV-surplus semantics) |
 | `off` | 1 | 0 | suppress heating |
 | `boost` | 1 | 1 | maximum output |
+| `force_temperature` | - | - | real contacts apply; the HMI is told the water is at least 55 °C, see below |
+
+The mode starts at `passthrough` after every restart of the ESP.
+
+### `force_temperature`: hold off normal heating
+
+In this mode the HMI receives the higher of the real water temperature and the Forced temperature, which is fixed at 55 °C. A tank that looks warm enough gives the HMI no reason to start normal heating. Once the water really is at 55 °C or above, the real value is passed on, so the HMI is never told the water is colder than it is ([ADR 0004](docs/adr/0004-hmi-never-told-water-is-colder.md)). The other five temperatures in the frame are never changed.
+
+Home Assistant keeps showing the real temperature: `water_temperature` and the V40 sensors do not use the value sent to the HMI. The tank can get cold while this mode is active, and nothing here ends the mode for you, so watch `water_temperature` and return to `passthrough` when you want normal heating back.
+
+- **Untested on hardware.** The rewrite is covered by the host tests only. How a real HMI reacts to it has not been observed.
+- **Heating may still start if the panel setpoint is above the Forced temperature.** The HMI then still sees water colder than its target. Use this mode with a panel setpoint of 55 °C or lower.
+- **Anti-legionella behaviour while forcing is unverified.** The Forced temperature is below the target of such a run (62 °C on this project's appliance, up to 70 °C reported), so the forced value alone should not make a run look complete. Whether the HMI starts or completes a run normally in this mode is unknown. Do not rely on it.
+- A run that is already in progress may not stop when you select this mode.
 
 **Limitations, read before relying on this:**
 
 - This only works in `mode: mitm`. In `mode: listener` the `select` platform
   is rejected at compile time with an explicit error — there's no second UART
   to rewrite anything on.
-- The rewrite only ever applies to this one frame, and only when its header,
+- The rewrite only ever applies to these two frames, and only when the header,
   payload length, and CRC all match exactly; anything else is passed through
   byte-for-byte, unmodified, always (fail-safe by construction — a broken or
   misconfigured component degrades to a wire, never to a blocked bus).
@@ -393,7 +410,8 @@ told those two inputs are doing:
   component's rewrite is still accepted onto the bus but has *zero* physical
   effect — the unit simply ignores contacts it was never told to look at.
   There is no known way to query that configuration state from the bus, so
-  this component cannot detect or warn about it.
+  this component cannot detect or warn about it. `force_temperature` does not
+  use these inputs, so this point does not apply to it.
 
 ## Link blackout (MITM only): `switch: link_blackout`
 
@@ -519,8 +537,9 @@ $$\text{hot water available} = 100 \cdot \frac{V_{40}}{V_{40,cap}}\ \%$$
 - Reference check: 200 L, 15 °C cold water and a `setpoint_max` of 62 °C give
   a capacity of 376 L, which matches the Cozytouch cloud's `v40_water_capacity`
   for this appliance.
-- `hot_water_available` is not capped at 100 %: after an anti-legionella cycle
-  (70 °C) the same tank reads about 117 %. It is never below 0 %.
+- `hot_water_available` is not capped at 100 %: an anti-legionella cycle (62 °C
+  on this project's appliance, up to 70 °C reported) can take it above that. At
+  70 °C the same tank reads about 117 %. It is never below 0 %.
 - `tank_volume` is required if any of the three sensors is configured.
 - An optional `number` sets $T_c$ (0–30 °C, step 0.1) from Home Assistant; the
   three sensors recompute immediately. It starts at 15 °C and keeps the value
@@ -669,7 +688,7 @@ happened to it. There is no category for CRC-failed frames; those are covered
 by the CRC error counters and by `bus`.
 
 In `mitm`, a rewritten frame is captured as it went out on the wire, not as
-the input entities report it (which is the observed input — see ADR 0002).
+the entities report it (which is what MAIN said — see ADR 0002).
 
 Nothing is throttled, so on a live bus `mapped: true` is a lot of output.
 Leave it off unless you are watching.
@@ -694,12 +713,12 @@ answer is hard. If you have hardware and can help close one, please do:
 4. Is header `0165152301` the tank volume in litres?
 5. What does the HMI do if a frame arrives with a valid CRC but content it
    didn't expect? This determines how much rewrite freedom actually exists
-   beyond the one frame this component touches today.
+   beyond the two frames this component touches today.
 
 ## Non-goals
 
-- Writing any parameter other than the input-status frame's I2/I1 bits
-  (2.8). The write protocol for setpoint, mode, or anything else is not
+- Writing any parameter other than the input-status frame's I2/I1 bits and the
+  water temperature reported to the HMI. The write protocol for setpoint, mode, or anything else is not
   known, and a malformed write is a real risk to the appliance.
 - Older, pre-V5 protocol variants.
 - MQTT discovery — ESPHome's native API (and its own MQTT bridge, if you use
@@ -709,13 +728,14 @@ answer is hard. If you have hardware and can help close one, please do:
 ## Hardware-only acceptance
 
 Everything else in this component is verified against recorded bus captures
-and the host test suite. This genuinely cannot be proven without a live bus,
-and remains open until someone runs it:
+and the host test suite. These genuinely cannot be proven without a live bus,
+and remain open until someone runs them:
 
 - **The revision-1.0 board, at all.** Every hardware session so far has used a
   revision-2.0 board. Its revision-1.0 counterpart differs in exactly the area
   nothing else here can check — how the transmit path reaches the wire — so
   neither its wiring section nor Case B has been confirmed against a board.
+- **The `force_temperature` control mode.** With the tank cold enough to start heating, select it: the HMI should show the Forced temperature, `water_temperature` the real one, and no run should start. Back in `passthrough`, heating should start.
 
 ## Building and testing
 
