@@ -88,6 +88,9 @@ class AtlanticV5Component : public Component {
   // only copy. Rounded to 0.01 degC and clamped to the limits; NAN is ignored.
   float forced_temperature() const;
   void set_forced_temperature(float celsius);
+  // Called from number.py when the number is configured. Without it a retained
+  // Forced temperature is dropped, as the user could neither see nor change it.
+  void enable_forced_temperature_number() { forced_temperature_number_ = true; }
 
 #ifdef ATLANTIC_V5_LINK_BLACKOUT
   // The link_blackout switch's write path. Compiled in only when switch.py put
@@ -153,8 +156,8 @@ class AtlanticV5Component : public Component {
 
   // Retained state across a software restart (ADR 0003). restore_ reads the
   // retained block once at setup and republishes whatever it held;
-  // persist_ writes the init-cadence store and the cold water temperature back
-  // whenever either changed.
+  // persist_ writes the init-cadence store, the cold water temperature and the
+  // Forced temperature back whenever one of them changed.
   void restore_init_values();
   void persist_retained();
   static void restore_trampoline(void *ctx, const ::atlantic_v5::DecodedValue &v);
@@ -175,6 +178,12 @@ class AtlanticV5Component : public Component {
   bool forward_bad_crc_{false};
 
   ::atlantic_v5::RelayPolicy policy_;
+  bool forced_temperature_number_{false};
+  // True once the user has set it, like cold_water_set_.
+  bool forced_temperature_set_{false};
+  // Until the block has been read, persist_retained() would overwrite it with
+  // only what this boot knows; an on_boot automation can get there first.
+  bool retained_read_{false};
   ::atlantic_v5::RelayTask *relay_task_{nullptr};
   // MITM frames arrive already-framed via RelayTask's FrameEvent queue, decoded
   // here directly rather than through Listener (which owns its own single-bus

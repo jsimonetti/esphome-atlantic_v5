@@ -401,7 +401,7 @@ number:
       name: Forced temperature
 ```
 
-Set it at or above the setpoint on your panel, up to the maximum of 59 °C. A change applies from the next temperatures frame while `force_temperature` is active. In any other mode it has no effect on the bus, so you can set a value before you select the mode. The value returns to 55 °C after every restart of the ESP. The number needs `mode: mitm` and a `control_mode` select for the same hub, and is rejected at compile time without them. The mode also works without the number, at 55 °C.
+Set it at or above the setpoint on your panel, up to the maximum of 59 °C. A change applies from the next temperatures frame while `force_temperature` is active. In any other mode it has no effect on the bus, so you can set a value before you select the mode. The value is kept across a software restart (`esphome upload`, a crash), in the same volatile RAM block as the init-cadence values; after a power cycle it is back at 55 °C. Nothing is written to flash. The control mode itself is not kept: it is back at `passthrough` after every restart, so an unattended restart results in normal heating. The number needs `mode: mitm` and a `control_mode` select for the same hub, and is rejected at compile time without them. The mode also works without the number, always at 55 °C: a value kept from an earlier build that had the number is not used.
 
 - **Untested on hardware.** The rewrite is covered by the host tests only. How a real HMI reacts to it has not been observed.
 - **Heating may still start if the panel setpoint is above the Forced temperature.** The HMI then still sees water colder than its target. Keep the Forced temperature at or above the panel setpoint. With a setpoint above 59 °C that is not possible, so lower the setpoint or expect that heating may start.
@@ -507,6 +507,7 @@ publishes nothing, so `force_update` has no effect on `setpoint_min` /
   board, with the power off for ten seconds; it is not an ESP-IDF guarantee.
   [ADR 0003](docs/adr/0003-init-cadence-values-retained-in-volatile-ram.md)
   records exactly what was measured.
+- **Two values you set yourself share the block**: the [cold water temperature](#v40-and-hot-water-available) and the [Forced temperature](#force_temperature-hold-off-normal-heating). Each is kept only once you have set it.
 - **Diagnostic counters and `connected` are not retained.** The counters
   describe one boot and start from zero; `connected` keeps reflecting only the
   live staleness gate. A populated serial number next to a disconnected state

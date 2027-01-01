@@ -87,3 +87,4 @@ async def to_code(config):
         )
         await cg.register_component(var, conf)
         cg.add(var.set_parent(hub))
+        cg.add(hub.enable_forced_temperature_number())

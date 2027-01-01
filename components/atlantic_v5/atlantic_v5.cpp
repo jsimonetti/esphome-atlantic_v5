@@ -53,6 +53,9 @@ void AtlanticV5Component::setup() {
     f = NAN;
 
   this->restore_init_values();
+  this->retained_read_ = true;
+  // Picks up a value set before the block was read.
+  this->persist_retained();
 
   if (this->mode_ == Mode::MITM) {
     this->setup_mitm();
@@ -221,6 +224,8 @@ void AtlanticV5Component::set_forced_temperature(float celsius) {
   const float centi_c = std::clamp(celsius * 100.0f, static_cast<float>(::atlantic_v5::FORCED_TEMPERATURE_MIN),
                                    static_cast<float>(::atlantic_v5::FORCED_TEMPERATURE_MAX));
   this->policy_.set_forced_temperature(static_cast<int16_t>(std::lround(centi_c)));
+  this->forced_temperature_set_ = true;
+  this->persist_retained();
 }
 
 #ifdef ATLANTIC_V5_LINK_BLACKOUT
@@ -362,22 +367,33 @@ void AtlanticV5Component::restore_init_values() {
     return;
   bool has_cold = false;
   float cold = 0;
-  if (!::atlantic_v5::RetainedPayload::decode(buf, len, this->init_values_, has_cold, cold)) {
+  bool has_forced = false;
+  int16_t forced = 0;
+  if (!::atlantic_v5::RetainedPayload::decode(buf, len, this->init_values_, has_cold, cold, has_forced, forced)) {
     ESP_LOGW(TAG, "retained values discarded: payload is not a valid encoding");
     return;
   }
-  if (has_cold) {
+  // A value already set this boot is newer than the retained one.
+  if (has_cold && !this->cold_water_set_) {
     this->cold_water_c_ = cold;
     this->cold_water_set_ = true;
+  }
+  if (has_forced && this->forced_temperature_number_ && !this->forced_temperature_set_) {
+    this->policy_.set_forced_temperature(forced);
+    this->forced_temperature_set_ = true;
   }
   this->init_values_.each(&AtlanticV5Component::restore_trampoline, this);
   ESP_LOGI(TAG, "restored retained values from the previous run");
 }
 
 void AtlanticV5Component::persist_retained() {
+  if (!this->retained_read_)
+    return;
+  const int16_t forced = this->policy_.forced_temperature();
   uint8_t buf[::atlantic_v5::RetainedPayload::MAX_ENCODED];
   const uint16_t len = ::atlantic_v5::RetainedPayload::encode(
-      this->init_values_, this->cold_water_set_ ? &this->cold_water_c_ : nullptr, buf, sizeof(buf));
+      this->init_values_, this->cold_water_set_ ? &this->cold_water_c_ : nullptr,
+      this->forced_temperature_set_ ? &forced : nullptr, buf, sizeof(buf));
   if (len == 0)
     return;
   ::atlantic_v5::retained_block().store(buf, len);
