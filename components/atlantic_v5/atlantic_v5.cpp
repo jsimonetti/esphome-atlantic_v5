@@ -195,10 +195,13 @@ void AtlanticV5Component::loop_mitm() {
     // Capture before restoring: frame capture exists to show what went out on
     // the wire, which is the rewritten frame.
     this->maybe_capture_frame(f);
-    // ADR 0002: the input entities report the observed input, so put the
-    // pre-rewrite payload back before decoding.
-    if (ev.modified)
+    // ADR 0002: entities report what MAIN said, so put the pre-rewrite payload
+    // back before decoding, and never decode a rewritten frame without one.
+    if (ev.modified) {
+      if (ev.observed_len == 0)
+        continue;
       f.replace_payload(ev.observed_payload);
+    }
     this->decoder_.decode(f, &AtlanticV5Component::publish_trampoline, this);
   }
   uint32_t now_us32 = static_cast<uint32_t>(esp_timer_get_time());
