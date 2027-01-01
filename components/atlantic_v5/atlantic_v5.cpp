@@ -2,6 +2,7 @@
 #include "temp_step.h"
 #include "esphome/core/log.h"
 
+#include <algorithm>
 #include <cinttypes>
 #include <cmath>
 #include <cstring>
@@ -210,6 +211,17 @@ void AtlanticV5Component::loop_mitm() {
 }
 
 void AtlanticV5Component::set_control_mode(::atlantic_v5::ControlMode mode) { this->policy_.set_control_mode(mode); }
+
+float AtlanticV5Component::forced_temperature() const { return this->policy_.forced_temperature() / 100.0f; }
+
+void AtlanticV5Component::set_forced_temperature(float celsius) {
+  if (std::isnan(celsius))
+    return;
+  // Clamped before the cast: an out-of-range float does not fit int16_t.
+  const float centi_c = std::clamp(celsius * 100.0f, static_cast<float>(::atlantic_v5::FORCED_TEMPERATURE_MIN),
+                                   static_cast<float>(::atlantic_v5::FORCED_TEMPERATURE_MAX));
+  this->policy_.set_forced_temperature(static_cast<int16_t>(std::lround(centi_c)));
+}
 
 #ifdef ATLANTIC_V5_LINK_BLACKOUT
 void AtlanticV5Component::request_link_blackout(bool engage) {

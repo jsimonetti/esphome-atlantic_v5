@@ -84,6 +84,11 @@ class AtlanticV5Component : public Component {
   // mode - unreachable anyway, since select.py rejects control_mode there.
   void set_control_mode(::atlantic_v5::ControlMode mode);
 
+  // The forced_temperature number's write path, also into policy_, which holds the
+  // only copy. Rounded to 0.01 degC and clamped to the limits; NAN is ignored.
+  float forced_temperature() const;
+  void set_forced_temperature(float celsius);
+
 #ifdef ATLANTIC_V5_LINK_BLACKOUT
   // The link_blackout switch's write path. Compiled in only when switch.py put
   // the entity in the config, so a build without it has no way to sever the

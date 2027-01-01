@@ -19,7 +19,7 @@ static constexpr uint32_t BAUD = 38400;
 static constexpr size_t OBSERVED_PAYLOAD_MAX = 12;
 
 // Forced temperature limits and default, in the wire unit (0.01 degC). The maximum
-// stays below the anti-legionella target (ADR 0004).
+// stays below the anti-legionella target (ADR 0004). number.py states the same limits.
 static constexpr int16_t FORCED_TEMPERATURE_MIN = 4000;
 static constexpr int16_t FORCED_TEMPERATURE_MAX = 5900;
 static constexpr int16_t FORCED_TEMPERATURE_DEFAULT = 5500;

@@ -12,6 +12,14 @@ void AtlanticV5Number::control(float value) {
   this->publish_state(value);
 }
 
+void AtlanticV5ForcedTemperatureNumber::setup() { this->publish_state(this->parent_->forced_temperature()); }
+
+void AtlanticV5ForcedTemperatureNumber::control(float value) {
+  this->parent_->set_forced_temperature(value);
+  // Read back: the hub rounds and clamps.
+  this->publish_state(this->parent_->forced_temperature());
+}
+
 }  // namespace atlantic_v5_component
 }  // namespace esphome
 

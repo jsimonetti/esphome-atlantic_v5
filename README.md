@@ -76,8 +76,9 @@ atlantic_v5:
 ```
 
 `tx_pin` is rejected in this mode and `tx_enable_pin` is unused — the component
-never drives the bus in `listener`. A `select: control_mode` entity is rejected
-at compile time too (see "Control (MITM only)" below); there's nothing to
+never drives the bus in `listener`. A `select: control_mode` or
+`number: forced_temperature` entity is rejected at compile time too (see
+"Control (MITM only)" below); there's nothing to
 rewrite without a second UART sitting in the middle.
 
 ### `mitm` — relay + optional rewrite
@@ -381,26 +382,37 @@ inputs are doing:
 | `eager` | 0 | 1 | heat now if possible (PV-surplus semantics) |
 | `off` | 1 | 0 | suppress heating |
 | `boost` | 1 | 1 | maximum output |
-| `force_temperature` | - | - | real contacts apply; the HMI is told the water is at least 55 °C, see below |
+| `force_temperature` | - | - | real contacts apply; the HMI is told the water is at least the Forced temperature (55 °C by default), see below |
 
 The mode starts at `passthrough` after every restart of the ESP.
 
 ### `force_temperature`: hold off normal heating
 
-In this mode the HMI receives the higher of the real water temperature and the Forced temperature, which is fixed at 55 °C. A tank that looks warm enough gives the HMI no reason to start normal heating. Once the water really is at 55 °C or above, the real value is passed on, so the HMI is never told the water is colder than it is ([ADR 0004](docs/adr/0004-hmi-never-told-water-is-colder.md)). The other five temperatures in the frame are never changed.
+In this mode the HMI receives the higher of the real water temperature and the Forced temperature, which is 55 °C unless you set it (see below). A tank that looks warm enough gives the HMI no reason to start normal heating. Once the water really is at the Forced temperature or above, the real value is passed on, so the HMI is never told the water is colder than it is ([ADR 0004](docs/adr/0004-hmi-never-told-water-is-colder.md)). The other five temperatures in the frame are never changed.
 
 Home Assistant keeps showing the real temperature: `water_temperature` and the V40 sensors do not use the value sent to the HMI. The tank can get cold while this mode is active, and nothing here ends the mode for you, so watch `water_temperature` and return to `passthrough` when you want normal heating back.
 
+An optional `number` sets the Forced temperature from Home Assistant, from 40 to 59 °C in steps of 0.1:
+
+```yaml
+number:
+  - platform: atlantic_v5
+    forced_temperature:
+      name: Forced temperature
+```
+
+Set it at or above the setpoint on your panel, up to the maximum of 59 °C. A change applies from the next temperatures frame while `force_temperature` is active. In any other mode it has no effect on the bus, so you can set a value before you select the mode. The value returns to 55 °C after every restart of the ESP. The number needs `mode: mitm` and a `control_mode` select for the same hub, and is rejected at compile time without them. The mode also works without the number, at 55 °C.
+
 - **Untested on hardware.** The rewrite is covered by the host tests only. How a real HMI reacts to it has not been observed.
-- **Heating may still start if the panel setpoint is above the Forced temperature.** The HMI then still sees water colder than its target. Use this mode with a panel setpoint of 55 °C or lower.
+- **Heating may still start if the panel setpoint is above the Forced temperature.** The HMI then still sees water colder than its target. Keep the Forced temperature at or above the panel setpoint. With a setpoint above 59 °C that is not possible, so lower the setpoint or expect that heating may start.
 - **Anti-legionella behaviour while forcing is unverified.** The Forced temperature is below the target of such a run (62 °C on this project's appliance, up to 70 °C reported), so the forced value alone should not make a run look complete. Whether the HMI starts or completes a run normally in this mode is unknown. Do not rely on it.
 - A run that is already in progress may not stop when you select this mode.
 
 **Limitations, read before relying on this:**
 
-- This only works in `mode: mitm`. In `mode: listener` the `select` platform
-  is rejected at compile time with an explicit error — there's no second UART
-  to rewrite anything on.
+- This only works in `mode: mitm`. In `mode: listener` the `control_mode` select
+  and the `forced_temperature` number are rejected at compile time with an
+  explicit error — there's no second UART to rewrite anything on.
 - The rewrite only ever applies to these two frames, and only when the header,
   payload length, and CRC all match exactly; anything else is passed through
   byte-for-byte, unmodified, always (fail-safe by construction — a broken or

@@ -555,7 +555,7 @@ In the `force_temperature` mode the relay rewrites bytes 0 and 1 of the **temper
 reported = max(real, forced)      signed, 0.01 °C units
 ```
 
-The Forced temperature defaults to 55.00 °C and is limited to 40.00 to 59.00 °C. When the real temperature is equal to or above it, the frame is forwarded unmodified. The intended effect is that the HMI sees a tank that is warm enough and does not start normal heating. [ADR 0004](adr/0004-hmi-never-told-water-is-colder.md) records why the HMI is never told the water is colder than it is.
+The Forced temperature is set with the `forced_temperature` number, defaults to 55.00 °C and is limited to 40.00 to 59.00 °C. When the real temperature is equal to or above it, the frame is forwarded unmodified. The intended effect is that the HMI sees a tank that is warm enough and does not start normal heating. [ADR 0004](adr/0004-hmi-never-told-water-is-colder.md) records why the HMI is never told the water is colder than it is.
 
 **This mode is untested on hardware.** Heating may still start if the panel setpoint is above the Forced temperature. Anti-legionella behaviour while forcing is unverified: the limit keeps the forced value below the target of such a run (62 °C on this project's appliance, up to 70 °C reported), but how the HMI handles a run while it sees a constant temperature is unknown.
 

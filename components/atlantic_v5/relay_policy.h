@@ -28,6 +28,7 @@ class RelayPolicy {
   // In 0.01 degC, clamped to FORCED_TEMPERATURE_MIN .. FORCED_TEMPERATURE_MAX here
   // so that no write path can exceed the limits. Only used in FORCE_TEMPERATURE.
   void set_forced_temperature(int16_t centi_c);
+  int16_t forced_temperature() const { return forced_temperature_.load(std::memory_order_relaxed); }
 
   // Rewrites f's payload in place and returns true if it did so. A no-op (returns
   // false, f untouched) unless the header, payload length and CRC all match exactly
