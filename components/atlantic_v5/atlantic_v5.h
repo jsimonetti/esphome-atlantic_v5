@@ -40,8 +40,8 @@ enum class Mode : uint8_t { LISTENER, MITM };
 
 // Which ESPHome platform an entities_[] slot holds. Only
 // read-only entities register through this generic path (ADR 0001); the
-// control_mode select is controllable and gets its own dedicated class
-// (atlantic_v5_select.h).
+// select, number and switch entities get their own dedicated classes
+// (atlantic_v5_select.h, atlantic_v5_number.h, atlantic_v5_switch.h).
 enum class EntityKind : uint8_t { SENSOR, BINARY_SENSOR, TEXT_SENSOR };
 
 class AtlanticV5Component : public Component {
@@ -82,7 +82,16 @@ class AtlanticV5Component : public Component {
   // The control_mode select's write path: writes into policy_,
   // which only Relay (mitm-only) ever reads, so it has no effect in listener
   // mode - unreachable anyway, since select.py rejects control_mode there.
+  ::atlantic_v5::ControlMode control_mode() const;
   void set_control_mode(::atlantic_v5::ControlMode mode);
+
+  // The forced_temperature number's write path, also into policy_, which holds the
+  // only copy. Rounded to 0.01 degC and clamped to the limits; NAN is ignored.
+  float forced_temperature() const;
+  void set_forced_temperature(float celsius);
+  // Called from number.py when the number is configured. Without it a retained
+  // Forced temperature is dropped, as the user could neither see nor change it.
+  void enable_forced_temperature_number() { forced_temperature_number_ = true; }
 
 #ifdef ATLANTIC_V5_LINK_BLACKOUT
   // The link_blackout switch's write path. Compiled in only when switch.py put
@@ -148,8 +157,8 @@ class AtlanticV5Component : public Component {
 
   // Retained state across a software restart (ADR 0003). restore_ reads the
   // retained block once at setup and republishes whatever it held;
-  // persist_ writes the init-cadence store and the cold water temperature back
-  // whenever either changed.
+  // persist_ writes the init-cadence store, the cold water temperature and the
+  // Forced temperature back whenever one of them changed.
   void restore_init_values();
   void persist_retained();
   static void restore_trampoline(void *ctx, const ::atlantic_v5::DecodedValue &v);
@@ -170,6 +179,12 @@ class AtlanticV5Component : public Component {
   bool forward_bad_crc_{false};
 
   ::atlantic_v5::RelayPolicy policy_;
+  bool forced_temperature_number_{false};
+  // True once the user has set it, like cold_water_set_.
+  bool forced_temperature_set_{false};
+  // Until the block has been read, persist_retained() would overwrite it with
+  // only what this boot knows; an on_boot automation can get there first.
+  bool retained_read_{false};
   ::atlantic_v5::RelayTask *relay_task_{nullptr};
   // MITM frames arrive already-framed via RelayTask's FrameEvent queue, decoded
   // here directly rather than through Listener (which owns its own single-bus

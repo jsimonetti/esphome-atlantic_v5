@@ -67,8 +67,9 @@ class Relay {
   // rewrite RelayPolicy::apply already applied, i.e. the bytes that went out on
   // the wire. observed_payload is the payload as received, non-null only when a
   // rewrite was applied; decode that rather than f's payload (ADR 0002).
+  // observed_len is its length, 0 if it could not be snapshotted.
   using FrameSink = void (*)(void *ctx, Channel channel, const Frame &f, const uint8_t *observed_payload,
-                             uint32_t t_us);
+                             uint8_t observed_len, uint32_t t_us);
   void set_frame_sink(FrameSink sink, void *ctx) {
     frame_sink_ = sink;
     frame_ctx_ = ctx;

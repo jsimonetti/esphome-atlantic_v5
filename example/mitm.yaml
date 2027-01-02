@@ -145,6 +145,8 @@ number:
   - platform: atlantic_v5
     cold_water_temperature:
       name: Cold water temperature
+    forced_temperature:
+      name: Forced temperature
 
 binary_sensor:
   - platform: atlantic_v5

@@ -12,10 +12,17 @@ static constexpr size_t HEADER_LEN = 5;
 static constexpr size_t MAX_PAYLOAD = MAX_FRAME - HEADER_LEN - 3;
 static constexpr uint32_t BAUD = 38400;
 
-// Payload length of the only rewritable frame (docs/protocol.md, control surface).
+// Largest payload the relay snapshots before a rewrite: the 12-byte temperatures
+// payload, the longer of the two rewritable frames (docs/protocol.md, control surface).
 // Lives here rather than on RelayPolicy because FrameEvent carries a copy of that
 // payload and must not depend on the policy layer.
-static constexpr size_t REWRITE_PAYLOAD_LEN = 3;
+static constexpr size_t OBSERVED_PAYLOAD_MAX = 12;
+
+// Forced temperature limits and default, in the wire unit (0.01 degC). The maximum
+// stays below the anti-legionella target (ADR 0004). number.py states the same limits.
+static constexpr int16_t FORCED_TEMPERATURE_MIN = 4000;
+static constexpr int16_t FORCED_TEMPERATURE_MAX = 5900;
+static constexpr int16_t FORCED_TEMPERATURE_DEFAULT = 5500;
 
 // Which party a byte stream or Frame came from. BUS is only meaningful for a
 // single-wire listener capture, where direction isn't separable at the wire.
@@ -36,10 +43,11 @@ struct FrameEvent {
   bool modified;
   bool crc_ok;
   uint32_t t_us;  // arrival of the last byte
-  // Payload as received, before the rewrite. Meaningful only when modified;
-  // decoding this rather than data is what makes the input entities report the
-  // observed input (ADR 0002).
-  uint8_t observed_payload[REWRITE_PAYLOAD_LEN];
+  // Payload as received, before the rewrite. Meaningful only when modified and
+  // observed_len > 0; decoding this rather than data is what makes entities
+  // report what MAIN said (ADR 0002).
+  uint8_t observed_payload[OBSERVED_PAYLOAD_MAX];
+  uint8_t observed_len;
 };
 
 enum class ControlMode : uint8_t {
@@ -48,6 +56,7 @@ enum class ControlMode : uint8_t {
   EAGER = 2,
   OFF = 3,
   BOOST = 4,
+  FORCE_TEMPERATURE = 5,
 };
 
 }  // namespace atlantic_v5

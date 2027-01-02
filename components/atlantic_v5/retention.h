@@ -19,7 +19,8 @@ class RetentionBlock {
 
   // Bump whenever the meaning of the payload bytes changes. A block written by
   // a previous firmware is then rejected outright rather than decoded under the
-  // new meaning. 3: the sectioned payload (retained_payload.h); 2 was the bare
+  // new meaning. 3: the sectioned payload (retained_payload.h), where adding a
+  // section with its own flag bit is not such a change; 2 was the bare
   // init-value encoding (init_values.h); 1 was the probe's arbitrary text.
   static constexpr uint16_t LAYOUT_VERSION = 3;
 

@@ -128,6 +128,62 @@ void append_crc(std::vector<uint8_t> &frame) {
   frame[frame.size() - 1] = static_cast<uint8_t>((crc >> 8) & 0xFF);
 }
 
+using atlantic_v5::ControlMode;
+
+// A temperatures frame: the given water temperature (0.01 degC), then compressor
+// outlet 60.00, air inlet -2.50 and evaporators 5.00/6.00/7.00.
+std::vector<uint8_t> temperatures_frame(int16_t water) {
+  const uint16_t w = static_cast<uint16_t>(water);
+  std::vector<uint8_t> frame{0x01, 0x64, 0xFE, 0xB0, 0x06, 0x0C, static_cast<uint8_t>(w >> 8),
+                             static_cast<uint8_t>(w & 0xFF), 0x17, 0x70, 0xFF, 0x06, 0x01, 0xF4,
+                             0x02, 0x58, 0x02, 0xBC, 0x00, 0x00};
+  append_crc(frame);
+  return frame;
+}
+
+// One relay that frames are sent through from the MAIN side, one at a time.
+struct MainToHmi {
+  MockBusIo hmi_io, main_io;
+  RelayPolicy policy;
+  Relay relay{hmi_io, main_io, policy};
+  uint32_t t_us = 1000;
+  // Water temperature the decoder yields, following loop_mitm()'s sequence.
+  float decoded_water = -1000.0f;
+  uint8_t observed_len = 0;
+
+  MainToHmi() {
+    relay.set_frame_sink(
+        [](void *ctx, Channel, const Frame &sent, const uint8_t *observed, uint8_t len, uint32_t) {
+          auto *self = static_cast<MainToHmi *>(ctx);
+          self->observed_len = len;
+          Frame f = sent;
+          if (observed != nullptr)
+            f.replace_payload(observed);
+          atlantic_v5::Decoder decoder;
+          decoder.decode(
+              f,
+              [](void *out, const atlantic_v5::DecodedValue &v) {
+                if (v.id == atlantic_v5::ENT_WATER_TEMPERATURE)
+                  *static_cast<float *>(out) = v.f;
+              },
+              &self->decoded_water);
+        },
+        this);
+  }
+
+  // Returns the bytes the HMI receives for frame.
+  std::vector<uint8_t> send(const std::vector<uint8_t> &frame) {
+    hmi_io.writes_.clear();
+    main_io.queue(t_us, frame);
+    hmi_io.set_now(t_us);
+    main_io.set_now(t_us);
+    relay.poll(t_us);
+    t_us += 100'000;
+    CHECK(hmi_io.writes_.size() == 1);
+    return hmi_io.writes_.empty() ? std::vector<uint8_t>{} : hmi_io.writes_.front();
+  }
+};
+
 }  // namespace
 
 int main() {
@@ -483,7 +539,7 @@ int main() {
       std::vector<uint8_t> bytes;
       size_t writes_so_far;
       bool had_observed;
-      uint8_t observed[atlantic_v5::REWRITE_PAYLOAD_LEN];
+      uint8_t observed[atlantic_v5::OBSERVED_PAYLOAD_MAX];
     };
     std::vector<Event> events;
     struct Ctx {
@@ -492,12 +548,13 @@ int main() {
       MockBusIo *main_io;
     } ctx{&events, &hmi_io, &main_io};
     relay.set_frame_sink(
-        [](void *raw_ctx, Channel channel, const Frame &f, const uint8_t *observed, uint32_t /*t_us*/) {
+        [](void *raw_ctx, Channel channel, const Frame &f, const uint8_t *observed, uint8_t observed_len,
+           uint32_t /*t_us*/) {
           auto *c = static_cast<Ctx *>(raw_ctx);
           size_t writes = c->hmi_io->writes_.size() + c->main_io->writes_.size();
           Event ev{channel, std::vector<uint8_t>(f.raw(), f.raw() + f.raw_len()), writes, observed != nullptr, {}};
           if (observed != nullptr)
-            std::memcpy(ev.observed, observed, atlantic_v5::REWRITE_PAYLOAD_LEN);
+            std::memcpy(ev.observed, observed, observed_len);
           c->events->push_back(ev);
         },
         &ctx);
@@ -554,15 +611,17 @@ int main() {
     struct Sunk {
       std::vector<uint8_t> forwarded;
       bool had_observed = false;
-      uint8_t observed[atlantic_v5::REWRITE_PAYLOAD_LEN]{};
+      uint8_t observed[atlantic_v5::OBSERVED_PAYLOAD_MAX]{};
+      uint8_t observed_len = 0;
     } sunk;
     relay.set_frame_sink(
-        [](void *ctx, Channel, const Frame &f, const uint8_t *observed, uint32_t) {
+        [](void *ctx, Channel, const Frame &f, const uint8_t *observed, uint8_t observed_len, uint32_t) {
           auto *s = static_cast<Sunk *>(ctx);
           s->forwarded.assign(f.raw(), f.raw() + f.raw_len());
           s->had_observed = observed != nullptr;
+          s->observed_len = observed_len;
           if (observed != nullptr)
-            std::memcpy(s->observed, observed, atlantic_v5::REWRITE_PAYLOAD_LEN);
+            std::memcpy(s->observed, observed, observed_len);
         },
         &sunk);
 
@@ -580,6 +639,7 @@ int main() {
     CHECK(sunk.forwarded[7] == 0x01);
     CHECK(sunk.forwarded[8] == 0x01);
     CHECK(sunk.had_observed);
+    CHECK(sunk.observed_len == 3);
 
     Frame f(Channel::MAIN, sunk.forwarded.data(), static_cast<uint8_t>(sunk.forwarded.size()));
     f.replace_payload(sunk.observed);
@@ -626,7 +686,7 @@ int main() {
       bool had_observed = false;
     } sunk;
     relay.set_frame_sink(
-        [](void *ctx, Channel, const Frame &f, const uint8_t *observed, uint32_t) {
+        [](void *ctx, Channel, const Frame &f, const uint8_t *observed, uint8_t, uint32_t) {
           auto *s = static_cast<Sunk *>(ctx);
           s->forwarded.assign(f.raw(), f.raw() + f.raw_len());
           s->had_observed = observed != nullptr;
@@ -664,6 +724,126 @@ int main() {
     CHECK(!policy.apply(f));
     CHECK(!f.modified());
     CHECK(std::vector<uint8_t>(f.raw(), f.raw() + f.raw_len()) == raw);
+  }
+
+  // --- force_temperature: water colder than the Forced temperature is reported
+  // as the default 55.00 degC. Nothing else in the frame changes, and the decoder
+  // still yields what MAIN said. ---
+  {
+    MainToHmi bus;
+    bus.policy.set_control_mode(ControlMode::FORCE_TEMPERATURE);
+    CHECK(bus.send(temperatures_frame(4567)) == temperatures_frame(5500));
+    CHECK(bus.relay.stats().rewrites_applied == 1);
+    CHECK(bus.observed_len == 12);
+    CHECK(bus.decoded_water == 45.67f);
+  }
+
+  // --- force_temperature never reports the water colder than it is: at or above
+  // the Forced temperature the frame goes out as received and is not counted. ---
+  for (int16_t water : {int16_t{5500}, int16_t{5501}, int16_t{6226}, int16_t{32767}}) {
+    MainToHmi bus;
+    bus.policy.set_control_mode(ControlMode::FORCE_TEMPERATURE);
+    CHECK(bus.send(temperatures_frame(water)) == temperatures_frame(water));
+    CHECK(bus.relay.stats().rewrites_applied == 0);
+    CHECK(bus.observed_len == 0);
+    CHECK(bus.decoded_water == static_cast<float>(water) / 100.0f);
+  }
+
+  // --- The comparison is signed: a negative water temperature is below the Forced
+  // temperature, not a large unsigned value above it. ---
+  {
+    MainToHmi bus;
+    bus.policy.set_control_mode(ControlMode::FORCE_TEMPERATURE);
+    CHECK(bus.send(temperatures_frame(-250)) == temperatures_frame(5500));
+    CHECK(bus.relay.stats().rewrites_applied == 1);
+    CHECK(bus.observed_len == 12);
+    CHECK(bus.decoded_water == -2.5f);
+  }
+
+  // --- force_temperature leaves a temperatures frame alone unless it is intact,
+  // and never touches the water temperature min/max frame. Given to the policy
+  // directly, since the relay drops or never closes some of these. ---
+  {
+    std::vector<uint8_t> bad_crc = temperatures_frame(4567);
+    bad_crc.back() ^= 0xFF;
+    // Declares 12 payload bytes, carries 4.
+    std::vector<uint8_t> truncated{0x01, 0x64, 0xFE, 0xB0, 0x06, 0x0C, 0x11, 0xD7, 0x17, 0x70, 0x00, 0x00};
+    append_crc(truncated);
+    std::vector<uint8_t> too_short{0x01, 0x64, 0xFE, 0xB0, 0x06, 0x04, 0x11, 0xD7, 0x17, 0x70, 0x00, 0x00};
+    append_crc(too_short);
+    std::vector<uint8_t> too_long = temperatures_frame(4567);
+    too_long[5] = 0x0E;
+    too_long.insert(too_long.end(), {0x00, 0x00});
+    append_crc(too_long);
+    std::vector<uint8_t> request{0x01, 0x64, 0xFE, 0xB0, 0x06, 0x00, 0x00};
+    append_crc(request);
+    // Water temperature min 40.00, max 50.00.
+    std::vector<uint8_t> minmax{0x01, 0x64, 0xFE, 0xBA, 0x03, 0x05, 0x00, 0x0F, 0xA0, 0x13, 0x88, 0x00, 0x00};
+    append_crc(minmax);
+
+    RelayPolicy policy;
+    policy.set_control_mode(ControlMode::FORCE_TEMPERATURE);
+    for (const auto &raw : {bad_crc, truncated, too_short, too_long, request, minmax}) {
+      Frame f(Channel::MAIN, raw.data(), static_cast<uint8_t>(raw.size()));
+      CHECK(!policy.apply(f));
+      CHECK(!f.modified());
+      CHECK(std::vector<uint8_t>(f.raw(), f.raw() + f.raw_len()) == raw);
+    }
+  }
+
+  // --- Each control mode rewrites at most one of the two frames:
+  // force_temperature leaves the input-status frame alone, every other mode leaves
+  // the temperatures frame alone. ---
+  {
+    std::vector<uint8_t> inputs{0x01, 0x64, 0xFF, 0x14, 0x03, 0x03, 0x01, 0x00, 0x01, 0x00, 0x00};
+    append_crc(inputs);
+    MainToHmi bus;
+    bus.policy.set_control_mode(ControlMode::FORCE_TEMPERATURE);
+    CHECK(bus.send(inputs) == inputs);
+    CHECK(bus.relay.stats().rewrites_applied == 0);
+
+    for (ControlMode mode : {ControlMode::PASSTHROUGH, ControlMode::NORMAL, ControlMode::EAGER, ControlMode::OFF,
+                             ControlMode::BOOST}) {
+      bus.policy.set_control_mode(mode);
+      CHECK(bus.send(temperatures_frame(4567)) == temperatures_frame(4567));
+      CHECK(bus.relay.stats().rewrites_applied == 0);
+    }
+  }
+
+  // --- The Forced temperature is clamped to 40.00 .. 59.00 degC, whoever sets it. ---
+  {
+    struct Case {
+      int16_t set, reported;
+    };
+    const Case cases[] = {{4000, 4000}, {5250, 5250},  {5900, 5900},   {3999, 4000},
+                          {5901, 5900}, {-250, 4000}, {32767, 5900}, {-32768, 4000}};
+    for (const auto &c : cases) {
+      MainToHmi bus;
+      bus.policy.set_control_mode(ControlMode::FORCE_TEMPERATURE);
+      bus.policy.set_forced_temperature(c.set);
+      CHECK(bus.send(temperatures_frame(1000)) == temperatures_frame(c.reported));
+      CHECK(bus.decoded_water == 10.0f);
+    }
+  }
+
+  // --- A new Forced temperature or control mode applies from the next
+  // temperatures frame. ---
+  {
+    MainToHmi bus;
+    const auto real = temperatures_frame(4567);
+    bus.policy.set_forced_temperature(5000);
+    CHECK(bus.send(real) == real);  // passthrough: the value alone does nothing
+    bus.policy.set_control_mode(ControlMode::FORCE_TEMPERATURE);
+    CHECK(bus.send(real) == temperatures_frame(5000));
+    bus.policy.set_forced_temperature(5800);
+    CHECK(bus.send(real) == temperatures_frame(5800));
+    bus.policy.set_forced_temperature(4500);
+    CHECK(bus.send(real) == real);  // now below the real temperature
+    bus.policy.set_forced_temperature(5800);
+    bus.policy.set_control_mode(ControlMode::PASSTHROUGH);
+    CHECK(bus.send(real) == real);
+    CHECK(bus.relay.stats().rewrites_applied == 2);
+    CHECK(bus.relay.stats().frames_relayed == 5);
   }
 
   TEST_MAIN_RETURN();

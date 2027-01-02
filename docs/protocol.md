@@ -261,7 +261,7 @@ Headers with an established meaning.
 | `0x0164006E01` | M | init | 13 | text | controller model — *assumed, see below* |
 | `0x016414B701` | M | init | 2 | temp | lowest setpoint the HMI will let the user dial — *assumed, see below* |
 | `0x0164158301` | M | init | 2 | temp | highest setpoint the HMI will let the user dial — *assumed, see below* |
-| `0x0164FEB006` | M | 1 s | 12 | 6 × temp | water, compressor outlet, air inlet, evaporator 1, 2, 3 |
+| `0x0164FEB006` | M | 1 s | 12 | 6 × temp | water, compressor outlet, air inlet, evaporator 1, 2, 3 (**water is a rewrite target**) |
 | `0x0164FEBA03` | M | 1 s | 5 | minmax | water temperature min / max |
 | `0x0164FEBD03` | M | 1 s | 5 | minmax | compressor outlet temperature min / max |
 | `0x0164FEC003` | M | 1 s | 5 | minmax | air inlet temperature min / max |
@@ -274,7 +274,7 @@ Headers with an established meaning.
 | `0x0164FEEB03` | M | 1 s | 12 | cycle | cycle 4 active / count — never observed running |
 | `0x0164FEEE03` | M | 1 s | 12 | cycle | cycle 5 active / count — never observed running |
 | `0x0164FEF103` | M | 1 s | 12 | cycle | cycle 6 active / count — possibly a start/stop transient |
-| **`0x0164FF1403`** | M | 1 s | 3 | 3 × bool | input I2, input I1, heating active — **the rewrite target** |
+| **`0x0164FF1403`** | M | 1 s | 3 | 3 × bool | input I2, input I1, heating active — **a rewrite target** |
 | `0x0165000301` | H | init | 17 | text | HMI version |
 | `0x0165000A01` | H | init | 13 | text | HMI model — *assumed, see below* |
 | `0x0165FEF701` | H | 1 s | 1 | bool | heating element active — *assumed, see below* |
@@ -492,8 +492,12 @@ are evidence; the labels are not.
 
 ## Control surface
 
-The only understood control path is the **input status frame `0x0164FF1403`**,
-three bytes:
+Two MAIN → HMI frames may be rewritten, and at most one of them in any control mode: the input status frame, and the water temperature in the temperatures frame. Everything else is forwarded as received.
+
+### Input status frame
+
+The only control path observed to have an effect is the **input status frame
+`0x0164FF1403`**, three bytes:
 
 ```
 byte 0  external input I2   0 = inactive, 1 = active
@@ -513,6 +517,7 @@ behaves accordingly.
 | `eager` | 0 | 1 | heat now if possible (PV surplus semantics) |
 | `off` | 1 | 0 | suppress heating |
 | `boost` | 1 | 1 | maximum output |
+| `force_temperature` | - | - | this frame forwarded unmodified; see *Temperatures frame* |
 
 The `Intended effect` column is inherited from third-party documentation, not
 measured here. On this project's hardware only `eager`, `boost` and
@@ -542,17 +547,33 @@ metered power never above ~500 W). The meter agreed with `0x0165FEF701` both
 times, so this is a statement about what `boost` does, not about what the frame
 means. What gates the element is unknown.
 
-Hard constraints:
+### Temperatures frame
 
-- Byte 2 must always be copied through from the original frame. It is a status
-  report, not a command.
+In the `force_temperature` mode the relay rewrites bytes 0 and 1 of the **temperatures frame `0x0164FEB006`**, the water temperature, on the way to the HMI:
+
+```
+reported = max(real, forced)      signed, 0.01 °C units
+```
+
+The Forced temperature is set with the `forced_temperature` number, defaults to 55.00 °C and is limited to 40.00 to 59.00 °C. When the real temperature is equal to or above it, the frame is forwarded unmodified. The intended effect is that the HMI sees a tank that is warm enough and does not start normal heating. [ADR 0004](adr/0004-hmi-never-told-water-is-colder.md) records why the HMI is never told the water is colder than it is.
+
+**This mode is untested on hardware.** Set the Forced temperature at or above the panel setpoint: heating may still start if the setpoint is higher. Anti-legionella behaviour while forcing is unverified: the limit keeps the Forced temperature below the target of such a run (62 °C on this project's appliance, up to 70 °C reported), but how the HMI handles a run while it sees a constant temperature is unknown.
+
+### Hard constraints
+
+- Byte 2 of the input status frame must always be copied through from the
+  original frame. It is a status report, not a command.
+- Bytes 2 to 11 of the temperatures frame, the other five temperatures, must always be copied through from the original frame.
+- The water temperature sent to the HMI must never be lower than the one MAIN reported.
+- The water temperature min/max frame `0x0164FEBA03` is never rewritten.
 - The rewrite applies only when the header matches exactly **and** the payload
-  length is exactly 3 **and** the CRC of the received frame was valid. Otherwise
-  pass through untouched.
+  length is exactly 3 (input status) or 12 (temperatures), fully received,
+  **and** the CRC of the received frame was valid. Otherwise pass through
+  untouched.
 - After rewriting, recompute the CRC over the whole frame and rewrite the two
   trailing bytes.
 - This only works in MITM mode.
-- The effect depends on the unit being configured, via its own HMI menu, to use
+- The effect of the input status rewrite depends on the unit being configured, via its own HMI menu, to use
   PV or smart-grid inputs. If it is not, the rewrite is accepted on the bus but
   does nothing.
 
